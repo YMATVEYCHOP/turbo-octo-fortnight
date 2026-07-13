@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Minecraft Web 3D Multiplayer</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+            background-color: #87CEEB;
+            user-select: none;
+            touch-action: none; /* Запрет стандартных свайпов браузера */
+        }
+        
+        #orientation-warning {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: #000;
+            color: white;
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-size: 24px;
+        }
+        @media screen and (orientation: portrait) {
+            #orientation-warning { display: flex; }
+        }
+
+        /* Меню */
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+        }
+
+        .title {
+            color: white;
+            font-size: 48px;
+            text-shadow: 4px 4px 0 #000;
+            margin-bottom: 40px;
+        }
+
+        .btn {
+            background: #74869d;
+            border: 4px solid #1e1e24;
+            color: white;
+            padding: 15px 40px;
+            margin: 10px;
+            font-size: 20px;
+            cursor: pointer;
+            width: 300px;
+            text-align: center;
+            text-transform: uppercase;
+            font-weight: bold;
+            box-shadow: inset -4px -4px 0 rgba(0,0,0,0.4), inset 4px 4px 0 rgba(255,255,255,0.4);
+        }
+        .btn:active { transform: scale(0.95); }
+
+        #crosshair {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 20px; height: 20px;
+            transform: translate(-50%, -50%);
+            color: rgba(255,255,255,0.8);
+            font-size: 24px;
+            pointer-events: none;
+            display: none;
+            z-index: 5;
+            text-align: center;
+            line-height: 20px;
+        }
+
+        #fullscreen-btn {
+            position: absolute;
+            top: 10px; right: 10px;
+            z-index: 20;
+            padding: 10px;
+            font-size: 14px;
+            width: auto;
+        }
+
+        .modal {
+            display: none;
+            position: absolute;
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 30px;
+            border: 4px solid #fff;
+            text-align: center;
+            z-index: 100;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        #multiplayer-ui input {
+            padding: 10px;
+            font-size: 16px;
+            margin-bottom: 10px;
+            width: 80%;
+        }
+
+        /* --- МОБИЛЬНОЕ УПРАВЛЕНИЕ --- */
+        #mobile-controls {
+            display: none; /* Показывать только на телефонах */
+            position: absolute;
+            bottom: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 5;
+        }
+        
+        #joystick-zone {
+            position: absolute;
+            bottom: 20px; left: 20px;
+            width: 150px; height: 150px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50px; left: 50px;
+            width: 50px; height: 50px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+        }
+
+        #jump-btn {
+            position: absolute;
+            bottom: 40px; right: 40px;
+            width: 80px; height: 80px;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border: 2px solid white;
+            color: white;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            font-size: 20px;
+        }
+
+        #look-zone {
+            position: absolute;
+            top: 0; right: 0;
+            width: 50%; height: 100%;
+            pointer-events: auto;
+        }
+
+    </style>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+</head>
+<body>
+
+    <div id="orientation-warning">Пожалуйста, переверните телефон горизонтально.</div>
+    <button id="fullscreen-btn" class="btn">Full Screen</button>
+    <div id="crosshair">+</div>
+
+    <div id="mobile-controls">
+        <div id="look-zone"></div>
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="jump-btn">JUMP</div>
+    </div>
+
+    <div id="ui-layer">
+        <div class="title">MINECRAFT WEB</div>
+        <button class="btn" onclick="startGame(false)">1. Одиночный мир</button>
+        <button class="btn" onclick="openMultiplayer()">2. Мультиплеер</button>
+        <button class="btn" onclick="alert('Графика: Максимальная\nУже оптимизировано для телефона и ПК!')">3. Настройка графики</button>
+        <button class="btn" onclick="alert('Программист: Gemini\nСоздатель: Matvey')">4. Разработчик</button>
+    </div>
+
+    <div id="multiplayer-ui" class="modal">
+        <h2>Мультиплеер</h2>
+        <p>Ваш ID: <span id="my-id" style="color:#ffcc00">Генерация...</span></p>
+        <input type="text" id="join-id" placeholder="Введите ID друга">
+        <br>
+        <button class="btn" onclick="joinServer()">Подключиться</button>
+        <button class="btn" onclick="closeModals()">Назад</button>
+    </div>
+
+    <script>
+        // === ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ===
+        let scene, camera, renderer;
+        let isGameRunning = false;
+        let isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        
+        // Сеть
+        let peer, connection;
+        let isMultiplayer = false;
+        let otherPlayers = {}; 
+
+        // Физика и Управление
+        let pitch = 0, yaw = 0; // Взгляд камеры
+        let moveX = 0, moveZ = 0; // Ввод движения (-1 до 1)
+        let velocity = new THREE.Vector3();
+        let canJump = false;
+        let prevTime = performance.now();
+
+        // Константы мира
+        const BLOCK_SIZE = 5;
+        const PLAYER_HEIGHT = 8;
+        const GRAVITY = 400.0;
+        const SPEED = 250.0;
+        const JUMP_FORCE = 120.0;
+
+        // === ИНИЦИАЛИЗАЦИЯ ДВИЖКА (Запускается сразу) ===
+        function initEngine() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 20, 250);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.y = PLAYER_HEIGHT;
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            // Свет
+            const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambient);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
+            dirLight.position.set(100, 200, 50);
+            scene.add(dirLight);
+
+            createFlatWorld();
+            setupControls();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            animate();
+        }
+
+        // Создаем мир (Трава)
+        function createFlatWorld() {
+            const size = 60;
+            const geo = new THREE.BoxGeometry(BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+            const mat = new THREE.MeshLambertMaterial({ color: 0x55aa55 });
+            const instancedMesh = new THREE.InstancedMesh(geo, mat, size * size);
+            
+            let i = 0;
+            const matrix = new THREE.Matrix4();
+            const offset = (size * BLOCK_SIZE) / 2;
+
+            for (let x = 0; x < size; x++) {
+                for (let z = 0; z < size; z++) {
+                    matrix.setPosition(x * BLOCK_SIZE - offset, -BLOCK_SIZE/2, z * BLOCK_SIZE - offset);
+                    instancedMesh.setMatrixAt(i, matrix);
+                    i++;
+                }
+            }
+            scene.add(instancedMesh);
+        }
+
+        // === СОЗДАНИЕ КАЧЕСТВЕННОЙ МОДЕЛИ ИГРОКА ===
+        function createPlayerModel() {
+            const group = new THREE.Group();
+            
+            // Цвета Стива
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xffccaa });
+            const shirtMat = new THREE.MeshLambertMaterial({ color: 0x00aaaa });
+            const pantsMat = new THREE.MeshLambertMaterial({ color: 0x3333aa });
+
+            // Для смещения центра вращения используем перевод геометрии
+            // Голова
+            const headGeo = new THREE.BoxGeometry(2, 2, 2);
+            headGeo.translate(0, 1, 0); // Центр внизу шеи
+            const head = new THREE.Mesh(headGeo, skinMat);
+            head.position.y = 4.5;
+
+            // Тело
+            const bodyGeo = new THREE.BoxGeometry(2, 3, 1);
+            const body = new THREE.Mesh(bodyGeo, shirtMat);
+            body.position.y = 3;
+
+            // Руки
+            const armGeo = new THREE.BoxGeometry(1, 3, 1);
+            armGeo.translate(0, -1.5, 0); // Центр вращения в плече
+            const leftArm = new THREE.Mesh(armGeo, skinMat);
+            leftArm.position.set(1.5, 4.5, 0);
+            const rightArm = new THREE.Mesh(armGeo, skinMat);
+            rightArm.position.set(-1.5, 4.5, 0);
+
+            // Ноги
+            const legGeo = new THREE.BoxGeometry(1, 3, 1);
+            legGeo.translate(0, -1.5, 0); // Центр вращения в тазу
+            const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+            leftLeg.position.set(0.5, 1.5, 0);
+            const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+            rightLeg.position.set(-0.5, 1.5, 0);
+
+            group.add(head);
+            group.add(body);
+            group.add(leftArm);
+            group.add(rightArm);
+            group.add(leftLeg);
+            group.add(rightLeg);
+
+            scene.add(group);
+
+            return {
+                group: group,
+                head: head,
+                leftArm: leftArm,
+                rightArm: rightArm,
+                leftLeg: leftLeg,
+                rightLeg: rightLeg,
+                animTime: 0
+            };
+        }
+
+        // === УПРАВЛЕНИЕ (ПК + МОБИЛЬНЫЕ) ===
+        function setupControls() {
+            // Клавиатура (ПК)
+            document.addEventListener('keydown', (e) => {
+                if(!isGameRunning) return;
+                if(e.code === 'KeyW' || e.code === 'ArrowUp') moveZ = 1;
+                if(e.code === 'KeyS' || e.code === 'ArrowDown') moveZ = -1;
+                if(e.code === 'KeyA' || e.code === 'ArrowLeft') moveX = -1;
+                if(e.code === 'KeyD' || e.code === 'ArrowRight') moveX = 1;
+                if(e.code === 'Space' && canJump) velocity.y = JUMP_FORCE;
+            });
+            document.addEventListener('keyup', (e) => {
+                if(e.code === 'KeyW' || e.code === 'ArrowUp') moveZ = 0;
+                if(e.code === 'KeyS' || e.code === 'ArrowDown') moveZ = 0;
+                if(e.code === 'KeyA' || e.code === 'ArrowLeft') moveX = 0;
+                if(e.code === 'KeyD' || e.code === 'ArrowRight') moveX = 0;
+            });
+
+            // Мышь (ПК)
+            document.body.addEventListener('click', () => {
+                if(isGameRunning && !isMobile) document.body.requestPointerLock();
+            });
+            document.addEventListener('mousemove', (e) => {
+                if(document.pointerLockElement === document.body) {
+                    yaw -= e.movementX * 0.002;
+                    pitch -= e.movementY * 0.002;
+                    pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, pitch));
+                }
+            });
+
+            // Сенсор (Мобильные)
+            if (isMobile) {
+                const lookZone = document.getElementById('look-zone');
+                let lastTouchX = 0, lastTouchY = 0;
+                let activeLookTouch = null;
+
+                lookZone.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    const touch = e.changedTouches[0];
+                    activeLookTouch = touch.identifier;
+                    lastTouchX = touch.pageX;
+                    lastTouchY = touch.pageY;
+                });
+
+                lookZone.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    for (let i=0; i<e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === activeLookTouch) {
+                            let touch = e.changedTouches[i];
+                            yaw -= (touch.pageX - lastTouchX) * 0.005;
+                            pitch -= (touch.pageY - lastTouchY) * 0.005;
+                            pitch = Math.max(-Math.PI/2, Math.min(Math.PI/2, pitch));
+                            lastTouchX = touch.pageX;
+                            lastTouchY = touch.pageY;
+                        }
+                    }
+                });
+
+                lookZone.addEventListener('touchend', (e) => {
+                    for (let i=0; i<e.changedTouches.length; i++) {
+                        if (e.changedTouches[i].identifier === activeLookTouch) activeLookTouch = null;
+                    }
+                });
+
+                // Джойстик
+                const joyZone = document.getElementById('joystick-zone');
+                const joyKnob = document.getElementById('joystick-knob');
+                let joyCenter = {x:0, y:0};
+                let joyTouchId = null;
+
+                joyZone.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    const rect = joyZone.getBoundingClientRect();
+                    joyCenter = { x: rect.left + 75, y: rect.top + 75 };
+                    joyTouchId = e.changedTouches[0].identifier;
+                    updateJoy(e.changedTouches[0]);
+                });
+
+                joyZone.addEventListener('touchmove', (e) => {
+                    e.preventDefault();
+                    for(let i=0; i<e.touches.length; i++) {
+                        if(e.touches[i].identifier === joyTouchId) updateJoy(e.touches[i]);
+                    }
+                });
+
+                const resetJoy = () => {
+                    joyTouchId = null;
+                    joyKnob.style.transform = `translate(0px, 0px)`;
+                    moveX = 0; moveZ = 0;
+                };
+                joyZone.addEventListener('touchend', resetJoy);
+                joyZone.addEventListener('touchcancel', resetJoy);
+
+                function updateJoy(touch) {
+                    let dx = touch.pageX - joyCenter.x;
+                    let dy = touch.pageY - joyCenter.y;
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+                    if(dist > 50) { dx = (dx/dist)*50; dy = (dy/dist)*50; }
+                    
+                    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+                    
+                    // Переводим в координаты игры (-1 до 1)
+                    moveX = dx / 50;
+                    moveZ = -dy / 50; // Инверсия Y для ходьбы вперед
+                }
+
+                // Прыжок
+                document.getElementById('jump-btn').addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    if(canJump) velocity.y = JUMP_FORCE;
+                });
+            }
+        }
+
+        // === ИГРОВОЙ ЦИКЛ ===
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const time = performance.now();
+            const delta = Math.min((time - prevTime) / 1000, 0.1); // защита от лагов
+            prevTime = time;
+
+            if (isGameRunning) {
+                // Применяем вращение к камере
+                camera.rotation.order = 'YXZ';
+                camera.rotation.y = yaw;
+                camera.rotation.x = pitch;
+
+                // Затухание скорости (трение)
+                velocity.x -= velocity.x * 10.0 * delta;
+                velocity.z -= velocity.z * 10.0 * delta;
+                velocity.y -= GRAVITY * delta; // Гравитация
+
+                // Вычисляем вектор направления (в зависимости от того куда смотрим)
+                const direction = new THREE.Vector3(moveX, 0, -moveZ).normalize();
+                direction.applyAxisAngle(new THREE.Vector3(0,1,0), yaw);
+
+                if (moveX !== 0 || moveZ !== 0) {
+                    velocity.x += direction.x * SPEED * delta;
+                    velocity.z += direction.z * SPEED * delta;
+                }
+
+                // Двигаем камеру
+                camera.position.x += velocity.x * delta;
+                camera.position.z += velocity.z * delta;
+                camera.position.y += velocity.y * delta;
+
+                // Коллизия с полом
+                if (camera.position.y < PLAYER_HEIGHT) {
+                    velocity.y = 0;
+                    camera.position.y = PLAYER_HEIGHT;
+                    canJump = true;
+                } else {
+                    canJump = false;
+                }
+
+                // Отправка данных другу
+                if (isMultiplayer && connection && connection.open) {
+                    connection.send({
+                        type: 'move',
+                        x: camera.position.x,
+                        y: camera.position.y,
+                        z: camera.position.z,
+                        ry: yaw,
+                        rx: pitch,     // Отправляем поворот головы
+                        moving: (moveX !== 0 || moveZ !== 0) // Флаг движения для анимации
+                    });
+                }
+            }
+
+            // Анимация других игроков
+            for (let id in otherPlayers) {
+                let p = otherPlayers[id];
+                // Анимация ходьбы (машем руками и ногами)
+                if (p.isMoving) {
+                    p.animTime += delta * 15;
+                    let swing = Math.sin(p.animTime) * 0.8;
+                    p.leftArm.rotation.x = swing;
+                    p.rightArm.rotation.x = -swing;
+                    p.leftLeg.rotation.x = -swing;
+                    p.rightLeg.rotation.x = swing;
+                } else {
+                    // Возвращаем в стоячее положение
+                    p.leftArm.rotation.x = 0;
+                    p.rightArm.rotation.x = 0;
+                    p.leftLeg.rotation.x = 0;
+                    p.rightLeg.rotation.x = 0;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // === СЕТЬ PEERJS ===
+        function setupNetwork() {
+            peer = new Peer({
+                host: 'peerjs-private.onrender.com',
+                port: 443,
+                secure: true
+            });
+
+            peer.on('open', (id) => {
+                document.getElementById('my-id').innerText = id;
+            });
+
+            peer.on('connection', (conn) => {
+                connection = conn;
+                setupConnection();
+                startGame(true);
+            });
+        }
+
+        function joinServer() {
+            const id = document.getElementById('join-id').value;
+            if(!id) return alert('Введите ID!');
+            connection = peer.connect(id);
+            connection.on('open', () => {
+                setupConnection();
+                startGame(true);
+            });
+        }
+
+        function setupConnection() {
+            connection.on('data', (data) => {
+                if (data.type === 'move') {
+                    if (!otherPlayers['peer']) {
+                        otherPlayers['peer'] = createPlayerModel();
+                    }
+                    let p = otherPlayers['peer'];
+                    
+                    // Позиция тела
+                    p.group.position.set(data.x, data.y - PLAYER_HEIGHT, data.z);
+                    
+                    // Поворот всего тела (Влево/Вправо)
+                    p.group.rotation.y = data.ry;
+                    
+                    // Поворот ТОЛЬКО головы (Вверх/Вниз)
+                    p.head.rotation.x = data.rx;
+
+                    // Обновляем флаг движения для анимации ног/рук
+                    p.isMoving = data.moving;
+                }
+            });
+        }
+
+        // === UI ФУНКЦИИ ===
+        function startGame(multi) {
+            isMultiplayer = multi;
+            isGameRunning = true;
+            document.getElementById('ui-layer').style.display = 'none';
+            document.getElementById('multiplayer-ui').style.display = 'none';
+            document.getElementById('crosshair').style.display = 'block';
+            
+            if(isMobile) {
+                document.getElementById('mobile-controls').style.display = 'block';
+            } else {
+                document.body.requestPointerLock();
+            }
+        }
+
+        function openMultiplayer() {
+            document.getElementById('ui-layer').style.display = 'none';
+            document.getElementById('multiplayer-ui').style.display = 'block';
+            setupNetwork();
+        }
+
+        function closeModals() {
+            document.getElementById('multiplayer-ui').style.display = 'none';
+            document.getElementById('ui-layer').style.display = 'flex';
+        }
+
+        document.getElementById('fullscreen-btn').addEventListener('click', () => {
+            if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else document.exitFullscreen();
+        });
+
+        // Запускаем движок на фоне при загрузке страницы
+        window.onload = initEngine;
+
+    </script>
+</body>
+</html>
